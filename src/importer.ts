@@ -35,7 +35,10 @@ export async function fromJson(path : string) {
   // await sqlite3.sql`COMMIT`.run();
   try {
     const myfs = new MyFS({ provider: 'opfs' });
-    let text = await (await myfs.readFile(path)).text();
+    const rawFile: any = await myfs.readFile(path);
+    const text = typeof rawFile?.text === 'function'
+      ? await rawFile.text()
+      : await new Response(rawFile).text();
     const rows = JSON.parse(text);
     const table = path.match(/^(.*\/)?(?<fileName>\w*).\w+$/)?.groups?.fileName
     // console.log("rows, table : ", rows, table);
@@ -68,12 +71,14 @@ export async function fromJson(path : string) {
     
     for (const row of rows) {
       const values = columns.map(col => {
-        switch(typeof (row[col])) {
-          case "object":
-            return JSON.stringify(row[col])
-          default:
-            return row[col]
+        const val = row[col];
+        if (val === null || val === undefined) {
+          return null;
         }
+        if (typeof val === "object") {
+          return JSON.stringify(val);
+        }
+        return val;
       });
       await sqlite3.supersql`INSERT INTO ${raw(table)} (${columnNamesRaw}) VALUES (${values})`.run();
     }
